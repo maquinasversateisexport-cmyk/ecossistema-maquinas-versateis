@@ -73,6 +73,12 @@ tr.clickable:hover{background:#f5f7fc;cursor:pointer}
 .tag{display:inline-block;padding:3px 9px;border-radius:20px;font-size:11px;font-weight:700;background:#e8ecf4;color:var(--navy)}
 .tag.hot{background:#fdecea;color:var(--red)}.tag.gold{background:#faf3d7;color:#8a6d14}.tag.green{background:#e8f6ee;color:var(--green)}
 .empty{color:var(--muted);text-align:center;padding:34px 10px;font-size:14px}
+.act-card{border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;background:#fbfcfe}
+.act-card h4{color:var(--navy);font-size:16px}
+.act-card .meta{color:var(--muted);font-size:13px;margin:4px 0 10px}
+.act-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.act-btns button{flex:1;min-width:110px;padding:12px}
+.btn-green{background:var(--green);color:#fff}.btn-red{background:var(--red);color:#fff}
 .modal-bg{display:none;position:fixed;inset:0;background:rgba(10,31,68,.55);z-index:50;overflow:auto;padding:22px}
 .modal{background:#fff;border-radius:16px;max-width:680px;margin:0 auto;padding:26px}
 .modal h2{color:var(--navy);font-size:19px}
@@ -258,6 +264,17 @@ function renderContas(){
   </div>
   ${area==='janeiro'?`<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${['','avancar','nutrir','validar','arquivar'].map(j=>`<button class="${janFilter===j?'btn-gold':'btn-ghost'}" onclick="janFilter='${j}';renderContas()">${j?j[0].toUpperCase()+j.slice(1):'Todos'}</button>`).join('')}</div>`:''}
   </div>
+  ${area==='agir'?`<div class="card"><h3>Fila de atendimento — escolha o resultado</h3>
+    ${list.slice(0,10).length?list.slice(0,10).map(a=>`<div class="act-card">
+      <h4>${esc(a.company)}</h4>
+      <div class="meta">${esc(a.country||'')} · ${STAGES[a.stage]} · ${esc(a.phone||'sem telefone')}<br>Próxima ação: ${esc(a.next_action||'—')} (${fmtDate(a.next_action_date)})</div>
+      <input id="obs_${a.id}" placeholder="Observação (o que aconteceu)">
+      <div class="act-btns">
+        <button class="btn-green" onclick="recordOutcome('${a.id}','atendeu')">Atendeu</button>
+        <button class="btn-red" onclick="recordOutcome('${a.id}','nao_atendeu')">Não atendeu</button>
+        <button class="btn-navy" onclick="recordOutcome('${a.id}','finalizar')">Finalizar</button>
+      </div></div>`).join(''):'<div class="empty">Fila vazia. Nada para agir agora.</div>'}
+  </div>`:''}
   <div class="card">
     <div class="toolbar">
       <input id="q" placeholder="Buscar empresa, contato ou país…" value="${esc(q)}" oninput="renderContas();document.getElementById('q').focus()">
@@ -275,6 +292,21 @@ function renderContas(){
       <td>${esc(a.next_action||'—')}</td><td>${fmtDate(a.next_action_date)}</td></tr>`).join('')}</table>`
     :'<div class="empty">Nenhuma conta nesta área ainda.</div>'}
   </div>`;
+}
+async function recordOutcome(id,result){
+  const a=accounts.find(x=>x.id===id);if(!a)return;
+  const obs=(document.getElementById('obs_'+id)||{}).value?.trim()||'';
+  const labels={atendeu:'Atendeu',nao_atendeu:'Não atendeu',finalizar:'Finalizado'};
+  const days=result==='finalizar'?5:2;
+  const d=new Date();d.setDate(d.getDate()+days);
+  const nextDate=d.toISOString().slice(0,10);
+  const nextAction=result==='atendeu'?'Retomar a conversa':result==='nao_atendeu'?'Tentar contato novamente':'Follow-up';
+  const {error}=await sb.from('activities').insert({account_id:id,kind:'resultado',body:labels[result]+(obs?': '+obs:''),author_id:me.id});
+  if(error)return toast('Erro: '+error.message);
+  await sb.from('accounts').update({next_action:nextAction,next_action_date:nextDate}).eq('id',id);
+  await sb.from('tasks').insert({account_id:id,owner_id:me.id,title:nextAction+' — '+a.company,status:'aberta',due_date:nextDate});
+  toast(labels[result]+' registrado. Próximo passo em '+fmtDate(nextDate)+'.');
+  loadAll();
 }
 function exportCSV(){
   const rows=[['Empresa','Contato','Telefone','Email','Pais','Cidade','Etapa','Prioridade','Temperatura','Modelo','Proxima acao','Data']];

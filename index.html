@@ -309,7 +309,7 @@ async function openAccount(id){
   </div>
   <label>Nota ${id?'(obrigatória se mudar a etapa)':'(primeiro registro)'}</label>
   <textarea id="f_note" rows="3" placeholder="O que aconteceu / próximo passo combinado"></textarea>
-  ${id?`<h3 style="margin-top:22px;color:var(--navy)">Histórico</h3>${hist.length?hist.map(h=>`<div class="hist"><small>${new Date(h.created_at).toLocaleString('pt-BR')} · ${esc(h.kind||'nota')}</small><br>${esc(h.description||'')}</div>`).join(''):'<div class="empty">Sem registros ainda.</div>'}`:''}
+  ${id?`<h3 style="margin-top:22px;color:var(--navy)">Histórico</h3>${hist.length?hist.map(h=>`<div class="hist"><small>${new Date(h.created_at).toLocaleString('pt-BR')} · ${esc(h.kind||'nota')}</small><br>${esc(h.body||'')}</div>`).join(''):'<div class="empty">Sem registros ainda.</div>'}`:''}
   <div class="actions">
     <button class="btn-ghost" onclick="closeModal()">Cancelar</button>
     <button class="btn-gold" onclick="saveAccount('${id||''}')">Salvar</button>
@@ -328,7 +328,7 @@ async function saveAccount(id){
   if(id){({error}=await sb.from('accounts').update(obj).eq('id',id))}
   else{obj.owner_id=me.id;obj.created_by=me.id;const r=await sb.from('accounts').insert(obj).select().single();error=r.error;if(r.data)accId=r.data.id}
   if(error)return toast('Erro: '+error.message);
-  if(note&&accId)await sb.from('activities').insert({account_id:accId,kind:old&&old.stage!==obj.stage?'mudanca_etapa':'nota',description:note,created_by:me.id});
+  if(note&&accId)await sb.from('activities').insert({account_id:accId,kind:old&&old.stage!==obj.stage?'mudanca_etapa':'nota',body:note,author_id:me.id});
   closeModal();toast('Conta salva no sistema.');loadAll();
 }
 

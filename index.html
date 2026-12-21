@@ -116,7 +116,7 @@ tr.clickable:hover{background:#f5f7fc;cursor:pointer}
       <button data-view="contas" onclick="showView('contas')">▤ <span>Contas</span></button>
       <button data-view="tarefas" onclick="showView('tarefas')">✓ <span>Tarefas</span></button>
       <button data-view="reps" onclick="showView('reps')">◎ <span>Representantes</span></button>
-      <button data-view="equipe" onclick="showView('equipe')">♟ <span>Equipe</span></button>
+      <button data-view="equipe" onclick="showView('equipe')">♟ <span>Equipe e vendedores</span></button>
     </nav>
     <div class="user"><b id="userName">—</b><span id="userRole">—</span>
       <button onclick="doLogout()">Sair</button></div>
@@ -398,11 +398,22 @@ function renderReps(){
   :'<div class="empty">Nenhum representante cadastrado ainda.</div>'}</div>`;
 }
 function renderEquipe(){
-  document.getElementById('view-equipe').innerHTML=`<div class="card">
-  <table><tr><th>Nome</th><th>E-mail</th><th>Papel</th><th>Ativo</th></tr>
-  ${profiles.map(p=>`<tr><td><b>${esc(p.full_name)}</b></td><td>${esc(p.email)}</td>
-  <td><span class="tag gold">${esc(p.role)}</span></td><td>${p.active?'Sim':'Não'}</td></tr>`).join('')}</table>
-  <p style="color:var(--muted);font-size:13px;margin-top:14px">Admin vê e edita tudo. Gerente Administrativo acompanha todas as contas. Supervisor cobra a equipe dele. Vendedor trabalha nas contas dele e nas compartilhadas, junto ao Muse dele. Representante só vê a própria carteira.</p></div>`;
+  const roles={admin:'Admin',gerente:'Gerente Administrativo',supervisor:'Supervisor',vendedor:'Vendedores',representante:'Representantes (login)'};
+  const openTasks=tasks.filter(t=>['aberta','em_andamento'].includes(t.status));
+  const personCard=pr=>`<div class="act-card"><h4>${esc(pr.full_name)}</h4>
+    <div class="meta">${esc(pr.email)} · <span class="tag gold">${roles[pr.role]||pr.role}</span> · ${pr.active?'ativo':'inativo'}<br>
+    Contas sob responsabilidade: <b>${accounts.filter(a=>a.owner_id===pr.id).length}</b> · Tarefas abertas: <b>${openTasks.filter(t=>t.owner_id===pr.id).length}</b></div></div>`;
+  document.getElementById('view-equipe').innerHTML=
+    Object.keys(roles).map(r=>{
+      const people=profiles.filter(pr=>pr.role===r);
+      return `<div class="card"><h3>${roles[r]} (${people.length})</h3>
+      ${people.length?people.map(personCard).join(''):'<div class="empty">Nenhum cadastrado ainda.</div>'}</div>`;
+    }).join('')+
+    `<div class="card"><h3>Como entra um vendedor novo</h3>
+    <p style="color:var(--muted);font-size:14px;line-height:1.6">1. Marcos passa nome e e-mail do vendedor.<br>
+    2. O login dele é criado aqui no sistema, com papel <b>Vendedor</b>, ligado ao Supervisor.<br>
+    3. Ele entra pelo mesmo link, junto ao Muse dele, e alimenta as contas dele.<br>
+    4. Gerente e Supervisor veem todos os vendedores, contas e tarefas nesta tela e no painel.</p></div>`;
 }
 
 /* ---------- START ---------- */

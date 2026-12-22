@@ -121,6 +121,7 @@ tr.clickable:hover{background:#f5f7fc;cursor:pointer}
       <button data-view="tarefas" onclick="showView('tarefas')">✓ <span>Tarefas</span></button>
       <button data-view="reps" onclick="showView('reps')">◎ <span>Representantes</span></button>
       <button data-view="equipe" onclick="showView('equipe')">♟ <span>Equipe e vendedores</span></button>
+      <button id="meuCrmBtn" style="display:none" onclick="alternarMeuCrm()">★ <span>Meu CRM (vendedor)</span></button>
     </nav>
     <div class="user"><b id="userName">—</b><span id="userRole">—</span>
       <button onclick="doLogout()">Sair</button></div>
@@ -145,7 +146,7 @@ const SUPABASE_KEY='sb_publishable_gB1RWctp8Q0QQgMErcCCqg_YvYMINor';
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const STAGES={pesquisa:'Pesquisa',contato_realizado:'Contato realizado',respondeu:'Respondeu',diagnostico:'Diagnóstico',qualificado:'Qualificado',proposta_proforma:'Proposta/Proforma',chamada_demonstracao:'Chamada/Demonstração',fechado:'Fechado',perdido:'Perdido'};
 const AREAS={agir:{t:'AGIR AGORA',d:'Só lead quente, com avanço real e data até D+2'},reps:{t:'REPRESENTANTES',d:'Carteiras dos representantes'},janeiro:{t:'PREPARAR JANEIRO',d:'Avançar · Nutrir · Validar · Arquivar'},historico:{t:'HISTÓRICO',d:'Fechados, perdidos e arquivados'}};
-let me=null,myProfile=null,accounts=[],tasks=[],reps=[],profiles=[],area='agir',janFilter='';
+let me=null,myProfile=null,accounts=[],tasks=[],reps=[],profiles=[],area='agir',janFilter='',modoVendedor=false,allAccounts=null,allTasks=null;
 
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',4200)}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -214,14 +215,29 @@ async function initApp(){
   document.getElementById('appView').style.display='block';
   await loadAll();
 }
+function aplicarModo(){
+  if(modoVendedor){accounts=allAccounts.filter(a=>a.owner_id===myProfile.id);tasks=allTasks.filter(t=>t.owner_id===myProfile.id);}
+  else{accounts=allAccounts;tasks=allTasks;}
+  renderPainel();renderContas();renderTarefas();renderReps();renderEquipe();mostrarTarefasHoje();
+}
+function alternarMeuCrm(){
+  modoVendedor=!modoVendedor;
+  document.getElementById('meuCrmBtn').innerHTML=modoVendedor?'★ <span>Voltar ao Admin</span>':'★ <span>Meu CRM (vendedor)</span>';
+  document.getElementById('userRole').textContent=modoVendedor?'vendedor · meu CRM':myProfile.role;
+  sessionStorage.removeItem('tarefasHojeFechado');sessionStorage.removeItem('tarefasHojeAberto');
+  const fab=document.getElementById('tarefasHojeFab');if(fab)fab.remove();
+  aplicarModo();showView('painel');
+  toast(modoVendedor?'Você está no seu CRM de vendedor: só suas contas e tarefas.':'Você voltou à visão Admin: tudo da equipe.');
+}
 async function loadAll(){
   const [a,t,r,p]=await Promise.all([
     sb.from('accounts').select('*').order('updated_at',{ascending:false}).limit(2000),
     sb.from('tasks').select('*').order('due_date',{ascending:true}).limit(2000),
     sb.from('representatives').select('*').order('name'),
     sb.from('profiles').select('*').order('full_name')]);
-  accounts=a.data||[];tasks=t.data||[];reps=r.data||[];profiles=p.data||[];
-  renderPainel();renderContas();renderTarefas();renderReps();renderEquipe();mostrarTarefasHoje();
+  allAccounts=a.data||[];allTasks=t.data||[];reps=r.data||[];profiles=p.data||[];
+  if(['admin','supervisor','gerente'].includes(myProfile.role))document.getElementById('meuCrmBtn').style.display='block';
+  aplicarModo();
   if(myProfile.role==='gerente'){
     document.querySelector('[data-view="painel"]').style.display='none';
     document.querySelector('[data-view="tarefas"] span').textContent='Tarefas da equipe';
@@ -234,7 +250,7 @@ function tarefasHoje(){
   return tasks.filter(t=>t.owner_id===myProfile.id&&['aberta','em_andamento'].includes(t.status)&&t.due_date===today&&(t.title.startsWith('AGIR AGORA:')||t.title.startsWith('LIGAÇÃO DE HOJE:')));
 }
 function mostrarTarefasHoje(){
-  if(!myProfile||myProfile.role!=='vendedor')return;
+  if(!myProfile||(myProfile.role!=='vendedor'&&!modoVendedor))return;
   const list=tarefasHoje();if(!list.length)return;
   if(sessionStorage.getItem('tarefasHojeFechado'))return;
   let el=document.getElementById('tarefasHojeFab');

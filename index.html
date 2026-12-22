@@ -221,6 +221,12 @@ async function loadAll(){
     sb.from('profiles').select('*').order('full_name')]);
   accounts=a.data||[];tasks=t.data||[];reps=r.data||[];profiles=p.data||[];
   renderPainel();renderContas();renderTarefas();renderReps();renderEquipe();
+  if(myProfile.role==='gerente'){
+    document.querySelector('[data-view="painel"]').style.display='none';
+    document.querySelector('[data-view="tarefas"] span').textContent='Tarefas da equipe';
+    document.querySelector('[data-view="contas"] span').textContent='Contatos da equipe';
+    showView('equipe');
+  }
 }
 function showView(v){
   ['painel','contas','tarefas','reps','equipe'].forEach(x=>document.getElementById('view-'+x).style.display=x===v?'block':'none');

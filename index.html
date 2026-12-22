@@ -176,9 +176,12 @@ async function doSignup(){
   if(!name||!email||password.length<6){msg.style.color='var(--red)';msg.textContent='Preencha nome, e-mail e senha com pelo menos 6 caracteres.';return}
   msg.style.color='var(--muted)';msg.textContent='Criando seu login…';
   const {error}=await sb.auth.signUp({email,password,options:{data:{full_name:name}}});
-  if(error){msg.style.color='var(--gold)';msg.textContent=error.message.includes('security purposes')?'Seu login pode já ter sido criado. Aguarde a aprovação do Supervisor e depois entre normalmente.':'Não criou: '+error.message;return}
-  msg.style.color='var(--green)';
-  msg.textContent='Login criado! Você entra como Vendedor assim que o Supervisor aprovar seu cadastro.';
+  if(error&&!error.message.includes('security purposes')){msg.style.color='var(--red)';msg.textContent='Não criou: '+error.message;return}
+  toggleSignup();
+  document.getElementById('loginEmail').value=email;
+  document.getElementById('loginPass').value='';
+  const m2=document.getElementById('loginMsg');m2.style.color='var(--green)';
+  m2.textContent='Login criado! Aguarde a aprovação do Supervisor e entre com seu e-mail e senha.';
 }
 async function doRecover(){
   const email=document.getElementById('loginEmail').value.trim();

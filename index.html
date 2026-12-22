@@ -143,7 +143,7 @@ const SUPABASE_URL='https://scukdybozkigraehxssw.supabase.co';
 const SUPABASE_KEY='sb_publishable_gB1RWctp8Q0QQgMErcCCqg_YvYMINor';
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
 const STAGES={pesquisa:'Pesquisa',contato_realizado:'Contato realizado',respondeu:'Respondeu',diagnostico:'Diagnóstico',qualificado:'Qualificado',proposta_proforma:'Proposta/Proforma',chamada_demonstracao:'Chamada/Demonstração',fechado:'Fechado',perdido:'Perdido'};
-const AREAS={agir:{t:'AGIR AGORA',d:'Resposta humana, proposta ou próximo passo real'},reps:{t:'REPRESENTANTES',d:'Carteiras dos representantes'},janeiro:{t:'PREPARAR JANEIRO',d:'Avançar · Nutrir · Validar · Arquivar'},historico:{t:'HISTÓRICO',d:'Fechados, perdidos e arquivados'}};
+const AREAS={agir:{t:'AGIR AGORA',d:'Só lead quente, com avanço real e data até D+2'},reps:{t:'REPRESENTANTES',d:'Carteiras dos representantes'},janeiro:{t:'PREPARAR JANEIRO',d:'Avançar · Nutrir · Validar · Arquivar'},historico:{t:'HISTÓRICO',d:'Fechados, perdidos e arquivados'}};
 let me=null,myProfile=null,accounts=[],tasks=[],reps=[],profiles=[],area='agir',janFilter='';
 
 function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',4200)}
@@ -240,7 +240,9 @@ function inArea(a){
   if(a.is_archived||['fechado','perdido'].includes(a.stage))return false;
   if(area==='reps')return !!a.representative_id;
   if(area==='janeiro')return !janFilter||a.january_plan===janFilter;
-  return ['respondeu','diagnostico','qualificado','proposta_proforma','chamada_demonstracao'].includes(a.stage);
+  if(myProfile&&myProfile.role==='admin')return ['respondeu','diagnostico','qualificado','proposta_proforma','chamada_demonstracao'].includes(a.stage);
+  const limite=new Date(Date.now()+2*864e5).toISOString().slice(0,10);
+  return a.temperature==='quente'&&['respondeu','diagnostico','qualificado','proposta_proforma','chamada_demonstracao'].includes(a.stage)&&a.next_action_date&&a.next_action_date<=limite;
 }
 function areaCount(k){const keep=area;area=k;const n=accounts.filter(inArea).length;area=keep;return n}
 function setArea(k){area=k;janFilter='';renderPainel();renderContas()}

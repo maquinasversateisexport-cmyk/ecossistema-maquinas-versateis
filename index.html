@@ -346,6 +346,7 @@ function renderContas(){
       ${Object.keys(STAGES).map(s=>`<option value="${s}" ${st===s?'selected':''}>${STAGES[s]}</option>`).join('')}</select>
       <button class="btn-gold" onclick="openAccount()">+ Nova conta</button>
       <button class="btn-ghost" onclick="exportCSV()">Exportar CSV</button>
+      <button class="btn-gold" onclick="openImport()">⬆ Importar documento</button>
     </div>
     ${list.length?`<table><tr><th>Empresa</th><th>País</th><th>Etapa</th><th>Prior.</th><th>Temp.</th><th>Próxima ação</th><th>Data</th></tr>
     ${list.map(a=>`<tr class="clickable" onclick="openAccount('${a.id}')">
@@ -371,6 +372,49 @@ async function recordOutcome(id,result){
   await sb.from('tasks').insert({account_id:id,owner_id:me.id,title:nextAction+' — '+a.company,status:'aberta',due_date:nextDate});
   toast(labels[result]+' registrado. Próximo passo em '+fmtDate(nextDate)+'.');
   loadAll();
+}
+let importRows=[];
+function openImport(){
+  document.getElementById('modalBox').innerHTML=`<h2>Importar clientes por documento</h2>
+  <p style="color:var(--muted);font-size:13px">Suba uma planilha salva como <b>CSV</b> ou um arquivo de texto, ou cole a lista abaixo. Colunas reconhecidas: Empresa, Contato, Telefone, Email, País, Cidade, Modelo. Separador ; , ou tabulação. Duplicados pelo nome ou telefone são pulados.</p>
+  <div><label>Arquivo CSV ou TXT</label><input type="file" id="impFile" accept=".csv,.txt,.tsv" onchange="readImportFile(this)"></div>
+  <div style="margin-top:12px"><label>Ou cole a lista aqui (uma linha por cliente)</label>
+  <textarea id="impText" rows="8" style="width:100%" placeholder="Empresa;Contato;Telefone;Email;País;Cidade"></textarea></div>
+  <div id="impPreview" style="margin-top:10px"></div>
+  <div class="actions"><button class="btn-gold" onclick="previewImport()">Conferir lista</button>
+  <button class="btn-gold" id="impBtn" style="display:none" onclick="doImport()">Cadastrar todos</button>
+  <button onclick="closeModal()">Fechar</button></div>`;
+  document.getElementById('modalBg').style.display='block';
+}
+function readImportFile(input){const f=input.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{document.getElementById('impText').value=r.result;previewImport()};r.readAsText(f)}
+function parseImport(text){
+  const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);if(!lines.length)return[];
+  const delim=lines[0].includes('\t')?'\t':lines[0].includes(';')?';':',';
+  const split=l=>l.split(delim).map(x=>x.replace(/^"|"$/g,'').trim());
+  let head=split(lines[0]).map(h=>h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+  const map={company:['empresa','company','cliente','nome','razao social'],contact_name:['contato','contacto','responsavel'],phone:['telefone','telefono','whatsapp','celular','fone'],email:['email','e-mail','correo'],country:['pais','country'],city:['cidade','ciudad','city'],vectron_model:['modelo','model']};
+  const idx={};let start=0;
+  Object.keys(map).forEach(k=>{idx[k]=head.findIndex(h=>map[k].includes(h))});
+  if(idx.company>=0)start=1;else idx={company:0,contact_name:1,phone:2,email:3,country:4,city:5,vectron_model:6};
+  return lines.slice(start).map(l=>{const c=split(l);const o={};Object.keys(idx).forEach(k=>o[k]=idx[k]>=0?(c[idx[k]]||''):'' );return o}).filter(o=>o.company);
+}
+function previewImport(){
+  importRows=parseImport(document.getElementById('impText').value);
+  const existing=new Set(accounts.map(a=>(a.company||'').toLowerCase()));
+  const phones=new Set(accounts.map(a=>(a.phone||'').replace(/\D/g,'')).filter(Boolean));
+  const novos=importRows.filter(r=>!existing.has(r.company.toLowerCase())&&!(r.phone&&phones.has(r.phone.replace(/\D/g,''))));
+  importRows=novos;
+  document.getElementById('impPreview').innerHTML=`<b>${novos.length} clientes novos</b> prontos para cadastrar.`+(novos.length?'<br><small>'+novos.slice(0,8).map(r=>esc(r.company)).join(' · ')+(novos.length>8?' …':'')+'</small>':'');
+  document.getElementById('impBtn').style.display=novos.length?'inline-block':'none';
+}
+async function doImport(){
+  if(!importRows.length)return;
+  const d=new Date();d.setDate(d.getDate()+2);
+  const rows=importRows.map(r=>({company:r.company,contact_name:r.contact_name||null,phone:r.phone||null,email:r.email||null,country:r.country||null,city:r.city||null,vectron_model:r.vectron_model||null,owner_id:me.id,created_by:me.id,stage:'pesquisa',priority:'C',temperature:'frio',lead_source:'importacao_documento',next_action:'Qualificar: aplicação, diâmetro, m³/dia e decisor',next_action_date:d.toISOString().slice(0,10)}));
+  const {error}=await sb.from('accounts').insert(rows);
+  if(error)return toast('Erro: '+error.message);
+  toast(rows.length+' clientes cadastrados de uma vez.');
+  closeModal();loadAll();
 }
 function exportCSV(){
   const rows=[['Empresa','Contato','Telefone','Email','Pais','Cidade','Etapa','Prioridade','Temperatura','Modelo','Proxima acao','Data']];

@@ -176,7 +176,7 @@ async function doSignup(){
   if(!name||!email||password.length<6){msg.style.color='var(--red)';msg.textContent='Preencha nome, e-mail e senha com pelo menos 6 caracteres.';return}
   msg.style.color='var(--muted)';msg.textContent='Criando seu login…';
   const {error}=await sb.auth.signUp({email,password,options:{data:{full_name:name}}});
-  if(error){msg.style.color='var(--red)';msg.textContent='Não criou: '+error.message;return}
+  if(error){msg.style.color='var(--gold)';msg.textContent=error.message.includes('security purposes')?'Seu login pode já ter sido criado. Aguarde a aprovação do Supervisor e depois entre normalmente.':'Não criou: '+error.message;return}
   msg.style.color='var(--green)';
   msg.textContent='Login criado! Você entra como Vendedor assim que o Supervisor aprovar seu cadastro.';
 }

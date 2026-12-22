@@ -236,12 +236,25 @@ function tarefasHoje(){
 function mostrarTarefasHoje(){
   if(!myProfile||myProfile.role!=='vendedor')return;
   const list=tarefasHoje();if(!list.length)return;
+  if(sessionStorage.getItem('tarefasHojeFechado'))return;
   let el=document.getElementById('tarefasHojeFab');
-  if(!el){el=document.createElement('button');el.id='tarefasHojeFab';
-    el.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:22px;z-index:9999;background:var(--gold);color:var(--navy);border:3px solid var(--navy);border-radius:18px;padding:22px 38px;font-weight:900;font-size:26px;box-shadow:0 16px 44px rgba(0,0,0,.45);cursor:pointer;animation:pulso 1.2s infinite';
-    el.onclick=abrirTarefasHoje;document.body.appendChild(el);}
-  el.textContent='🔔 '+list.length+' TAREFAS PRA HOJE — CLIQUE AQUI';
-  if(!sessionStorage.getItem('tarefasHojeAberto')){sessionStorage.setItem('tarefasHojeAberto','1');setTimeout(abrirTarefasHoje,600);}
+  if(!el){
+    el=document.createElement('div');el.id='tarefasHojeFab';
+    el.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:26px;z-index:9999;background:linear-gradient(135deg,#0B1F3A,#132E52);color:#fff;border:1px solid #C9A227;border-radius:20px;padding:20px 26px;box-shadow:0 24px 60px rgba(11,31,58,.5);display:flex;align-items:center;gap:18px;max-width:min(92vw,620px);font-family:inherit';
+    el.innerHTML=`<div style="width:54px;height:54px;flex:0 0 54px;border-radius:16px;background:#C9A227;display:flex;align-items:center;justify-content:center;font-size:28px">🔔</div>
+    <div style="flex:1;cursor:pointer" onclick="abrirTarefasHoje()">
+      <div style="font-size:24px;font-weight:900;letter-spacing:.3px;line-height:1.15">${list.length} tarefas pra hoje</div>
+      <div style="font-size:14px;color:#C9D4E6;margin-top:3px">Clique para ver suas ligações e começar</div>
+    </div>
+    <button aria-label="Fechar" onclick="fecharTarefasHoje(event)" style="flex:0 0 auto;width:36px;height:36px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(255,255,255,.08);color:#fff;font-size:18px;line-height:1;cursor:pointer">✕</button>`;
+    document.body.appendChild(el);
+  }
+  if(!sessionStorage.getItem('tarefasHojeAberto')){sessionStorage.setItem('tarefasHojeAberto','1');setTimeout(abrirTarefasHoje,700);}
+}
+function fecharTarefasHoje(ev){
+  if(ev)ev.stopPropagation();
+  sessionStorage.setItem('tarefasHojeFechado','1');
+  const el=document.getElementById('tarefasHojeFab');if(el)el.remove();
 }
 function abrirTarefasHoje(){
   const list=tarefasHoje();

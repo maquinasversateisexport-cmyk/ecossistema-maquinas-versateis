@@ -157,7 +157,10 @@ async function doLogin(){
   const password=document.getElementById('loginPass').value;
   const msg=document.getElementById('loginMsg');msg.style.color='var(--muted)';msg.textContent='Entrando…';
   const {error}=await sb.auth.signInWithPassword({email,password});
-  if(error){msg.style.color='var(--red)';msg.textContent='Não entrou: '+error.message+' — se é seu primeiro acesso, clique em "Primeiro acesso".';return}
+  if(error){msg.style.color='var(--red)';
+    msg.textContent=error.message.includes('Invalid login')?'E-mail ou senha incorretos. Confira e tente de novo. Se acabou de criar o login, aguarde a aprovação do Supervisor.'
+      :error.message.includes('not confirmed')?'Seu cadastro foi criado e aguarda aprovação do Supervisor. Depois de aprovado, entre normalmente.'
+      :'Não entrou: '+error.message;return}
   initApp();
 }
 let signupMode=false;

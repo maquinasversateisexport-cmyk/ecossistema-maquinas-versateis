@@ -220,13 +220,35 @@ async function loadAll(){
     sb.from('representatives').select('*').order('name'),
     sb.from('profiles').select('*').order('full_name')]);
   accounts=a.data||[];tasks=t.data||[];reps=r.data||[];profiles=p.data||[];
-  renderPainel();renderContas();renderTarefas();renderReps();renderEquipe();
+  renderPainel();renderContas();renderTarefas();renderReps();renderEquipe();mostrarTarefasHoje();
   if(myProfile.role==='gerente'){
     document.querySelector('[data-view="painel"]').style.display='none';
     document.querySelector('[data-view="tarefas"] span').textContent='Tarefas da equipe';
     document.querySelector('[data-view="contas"] span').textContent='Contatos da equipe';
     showView('equipe');
   }
+}
+function tarefasHoje(){
+  const today=new Date().toISOString().slice(0,10);
+  return tasks.filter(t=>t.owner_id===myProfile.id&&['aberta','em_andamento'].includes(t.status)&&t.due_date===today&&(t.title.startsWith('AGIR AGORA:')||t.title.startsWith('LIGAÇÃO DE HOJE:')));
+}
+function mostrarTarefasHoje(){
+  if(!myProfile||myProfile.role!=='vendedor')return;
+  const list=tarefasHoje();if(!list.length)return;
+  let el=document.getElementById('tarefasHojeFab');
+  if(!el){el=document.createElement('button');el.id='tarefasHojeFab';
+    el.style.cssText='position:fixed;right:18px;bottom:18px;z-index:9999;background:var(--gold);color:var(--navy);border:none;border-radius:999px;padding:14px 20px;font-weight:800;font-size:15px;box-shadow:0 10px 30px rgba(0,0,0,.35);cursor:pointer';
+    el.onclick=abrirTarefasHoje;document.body.appendChild(el);}
+  el.textContent='🔔 '+list.length+' tarefas pra hoje';
+}
+function abrirTarefasHoje(){
+  const list=tarefasHoje();
+  document.getElementById('modalBox').innerHTML=`<h2>Suas ${list.length} tarefas de ligação de hoje</h2>
+  <p style="color:var(--muted);font-size:13px">Execute uma por uma, registre o resultado e o próximo passo com data.</p>
+  ${list.map((t,i)=>{const a=accounts.find(x=>x.id===t.account_id);return `<div class="hist"><b>${i+1}. ${esc(a?a.company:t.title)}</b>${a&&a.phone?' · '+esc(a.phone):''}<br><small>${esc(t.next_step||'')}</small></div>`}).join('')}
+  <div class="actions"><button class="btn-gold" onclick="closeModal();showView('tarefas')">Ir para minhas tarefas</button>
+  <button onclick="closeModal()">Fechar</button></div>`;
+  document.getElementById('modalBg').style.display='block';
 }
 function showView(v){
   ['painel','contas','tarefas','reps','equipe'].forEach(x=>document.getElementById('view-'+x).style.display=x===v?'block':'none');

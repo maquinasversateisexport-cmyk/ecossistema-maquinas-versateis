@@ -505,6 +505,209 @@ async function saveAccount(id){
 
 /* ---------- TAREFAS / REPS / EQUIPE ---------- */
 function renderTarefas(){
+  const open=tasks.filter(t=>['aberta','em_andamento'].includes(t.status))
+    .sort((a,b)=>(a.due_date||'9999').localeCompare(b.due_date||'9999'));
+  const today=new Date().toISOString().slice(0,10);
+  const cards=open.length?open.map((t,i)=>{
+    const a=accounts.find(x=>x.id===t.account_id);
+    const own=profiles.find(p=>p.id===t.owner_id);
+    const vencida=t.due_date&&t.due_date<today;
+    return `<div class="card" style="margin-bottom:12px;border-left:6px solid ${vencida?'var(--red)':'var(--gold)'}">
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div style="flex:1;min-width:240px">
+          <div style="font-size:13px;color:var(--muted);font-weight:700">TAREFA ${i+1} · ${vencida?'VENCIDA · ':''}${fmtDate(t.due_date)}${own&&myProfile.role!=='vendedor'?' · '+esc(own.full_name):''}</div>
+          <h3 style="margin:4px 0;font-size:18px">${esc(a?a.company:t.title)}</h3>
+          ${a&&a.phone?`<div style="font-size:15px">📞 ${esc(a.phone)}</div>`:''}
+          ${a?`<div style="margin-top:6px;font-size:14px;color:var(--muted)">${esc(STAGES[a.stage]||a.stage)} · ${esc(a.temperature)}${a.country?' · '+esc(a.country):''}${a.vectron_model?' · '+esc(a.vectron_model):''}${a.application?' · '+esc(a.application):''}</div>`:''}
+          ${a&&a.objection?`<div style="margin-top:6px;font-size:14px"><b>Atenção:</b> ${esc(a.objection)}</div>`:''}
+          <div style="margin-top:8px;font-size:15px;line-height:1.5"><b>O que fazer:</b> ${esc(t.next_step||t.title)}</div>
+          <div style="margin-top:6px;font-size:13px;color:var(--muted)">Depois de fazer, registre o resultado na ficha do cliente e clique em Concluir.</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;justify-content:center">
+          ${a?`<button class="btn-ghost" style="font-size:15px;padding:12px 20px" onclick="openAccount('${a.id}')">📂 Abrir carteira do cliente</button>`:''}
+          <button class="btn-gold" style="font-size:16px;padding:14px 26px" onclick="completeTask('${t.id}')">✓ Concluir</button>
+        </div>
+      </div>
+    </div>`}).join('')
+    :'<div class="empty">Nenhuma tarefa aberta. Tudo concluído por aqui.</div>';
+  document.getElementById('view-tarefas').innerHTML=`
+    <div class="toolbar" style="margin-bottom:14px"><button class="btn-gold" onclick="openTask()">+ Nova tarefa</button></div>
+    ${cards}`;
+}
+function taskTable(list){
+  if(!list.length)return '<div class="empty">Nenhuma tarefa aberta. Crie a próxima ação de uma conta.</div>';
+  const today=new Date().toISOString().slice(0,10);
+  return `<table><tr><th>Tarefa</th><th>Conta</th><th>Responsável</th><th>Data</th><th></th></tr>${list.map(t=>{
+    const acc=accounts.find(a=>a.id===t.account_id),own=profiles.find(p=>p.id===t.owner_id);
+    return `<tr><td>${esc(t.title)}</td><td>${esc(acc?acc.company:'—')}</td><td>${esc(own?own.full_name:'—')}</td>
+    <td>${t.due_date&&t.due_date<today?'<span class="tag hot">vencida</span> ':''}${fmtDate(t.due_date)}</td>
+    <td><button class="btn-ghost" onclick="completeTask('${t.id}')">Concluir</button></td></tr>`}).join('')}</table>`;
+}
+async function completeTask(id){
+  const {error}=await sb.from('tasks').update({status:'concluida'}).eq('id',id);
+  if(error)return toast('Erro: '+error.message);
+  toast('Tarefa concluída.');loadAll();
+}
+
+/* ---------- CONTAS ---------- */
+function renderContas(){
+  const q=(document.getElementById('q')||{}).value||'';
+  const st=(document.getElementById('fStage')||{}).value||'';
+  let list=accounts.filter(inArea);
+  if(q)list=list.filter(a=>(a.company+' '+(a.contact_name||'')+' '+(a.country||'')).toLowerCase().includes(q.toLowerCase()));
+  if(st)list=list.filter(a=>a.stage===st);
+  document.getElementById('view-contas').innerHTML=`
+  <div class="decision"><h3>${AREAS[area].t} — ${list.length} conta(s)</h3><div class="areas">
+    ${Object.keys(AREAS).map(k=>`<button class="area ${area===k?'active':''}" onclick="setArea('${k}')"><b>${AREAS[k].t}</b><span class="n">${areaCount(k)}</span></button>`).join('')}
+  </div>
+  ${area==='janeiro'?`<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">${['','avancar','nutrir','validar','arquivar'].map(j=>`<button class="${janFilter===j?'btn-gold':'btn-ghost'}" onclick="janFilter='${j}';renderContas()">${j?j[0].toUpperCase()+j.slice(1):'Todos'}</button>`).join('')}</div>`:''}
+  </div>
+  ${area==='agir'?`<div class="card"><h3>Fila de atendimento — escolha o resultado</h3>
+    ${list.slice(0,10).length?list.slice(0,10).map(a=>`<div class="act-card">
+      <h4>${esc(a.company)}</h4>
+      <div class="meta">${esc(a.country||'')} · ${STAGES[a.stage]} · ${esc(a.phone||'sem telefone')}<br>Próxima ação: ${esc(a.next_action||'—')} (${fmtDate(a.next_action_date)})</div>
+      <input id="obs_${a.id}" placeholder="Observação (o que aconteceu)">
+      <div class="act-btns">
+        <button class="btn-green" onclick="recordOutcome('${a.id}','atendeu')">Atendeu</button>
+        <button class="btn-red" onclick="recordOutcome('${a.id}','nao_atendeu')">Não atendeu</button>
+        <button class="btn-navy" onclick="recordOutcome('${a.id}','finalizar')">Finalizar</button>
+      </div></div>`).join(''):'<div class="empty">Fila vazia. Nada para agir agora.</div>'}
+  </div>`:''}
+  <div class="card">
+    <div class="toolbar">
+      <input id="q" placeholder="Buscar empresa, contato ou país…" value="${esc(q)}" oninput="renderContas();document.getElementById('q').focus()">
+      <select id="fStage" onchange="renderContas()"><option value="">Todas as etapas</option>
+      ${Object.keys(STAGES).map(s=>`<option value="${s}" ${st===s?'selected':''}>${STAGES[s]}</option>`).join('')}</select>
+      <button class="btn-gold" onclick="openAccount()">+ Nova conta</button>
+      <button class="btn-ghost" onclick="exportCSV()">Exportar CSV</button>
+      <button class="btn-gold" onclick="openImport()">⬆ Importar documento</button>
+    </div>
+    ${list.length?`<table><tr><th>Empresa</th><th>País</th><th>Etapa</th><th>Prior.</th><th>Temp.</th><th>Próxima ação</th><th>Data</th></tr>
+    ${list.map(a=>`<tr class="clickable" onclick="openAccount('${a.id}')">
+      <td><b>${esc(a.company)}</b>${a.contact_name?'<br><small>'+esc(a.contact_name)+'</small>':''}</td>
+      <td>${esc(a.country||'—')}</td><td><span class="tag">${STAGES[a.stage]}</span></td>
+      <td><span class="tag ${a.priority==='A'?'gold':''}">${a.priority}</span></td>
+      <td><span class="tag ${a.temperature==='quente'?'hot':''}">${a.temperature}</span></td>
+      <td>${esc(a.next_action||'—')}</td><td>${fmtDate(a.next_action_date)}</td></tr>`).join('')}</table>`
+    :'<div class="empty">Nenhuma conta nesta área ainda.</div>'}
+  </div>`;
+}
+async function recordOutcome(id,result){
+  const a=accounts.find(x=>x.id===id);if(!a)return;
+  const obs=(document.getElementById('obs_'+id)||{}).value?.trim()||'';
+  const labels={atendeu:'Atendeu',nao_atendeu:'Não atendeu',finalizar:'Finalizado'};
+  const days=result==='finalizar'?5:2;
+  const d=new Date();d.setDate(d.getDate()+days);
+  const nextDate=d.toISOString().slice(0,10);
+  const nextAction=result==='atendeu'?'Retomar a conversa':result==='nao_atendeu'?'Tentar contato novamente':'Follow-up';
+  const {error}=await sb.from('activities').insert({account_id:id,kind:'resultado',body:labels[result]+(obs?': '+obs:''),author_id:me.id});
+  if(error)return toast('Erro: '+error.message);
+  await sb.from('accounts').update({next_action:nextAction,next_action_date:nextDate}).eq('id',id);
+  await sb.from('tasks').insert({account_id:id,owner_id:me.id,title:nextAction+' — '+a.company,status:'aberta',due_date:nextDate});
+  toast(labels[result]+' registrado. Próximo passo em '+fmtDate(nextDate)+'.');
+  loadAll();
+}
+let importRows=[];
+function openImport(){
+  document.getElementById('modalBox').innerHTML=`<h2>Importar clientes por documento</h2>
+  <p style="color:var(--muted);font-size:13px">Suba uma planilha salva como <b>CSV</b> ou um arquivo de texto, ou cole a lista abaixo. Colunas reconhecidas: Empresa, Contato, Telefone, Email, País, Cidade, Modelo. Separador ; , ou tabulação. Duplicados pelo nome ou telefone são pulados.</p>
+  <div><label>Arquivo CSV ou TXT</label><input type="file" id="impFile" accept=".csv,.txt,.tsv" onchange="readImportFile(this)"></div>
+  <div style="margin-top:12px"><label>Ou cole a lista aqui (uma linha por cliente)</label>
+  <textarea id="impText" rows="8" style="width:100%" placeholder="Empresa;Contato;Telefone;Email;País;Cidade"></textarea></div>
+  <div id="impPreview" style="margin-top:10px"></div>
+  <div class="actions"><button class="btn-gold" onclick="previewImport()">Conferir lista</button>
+  <button class="btn-gold" id="impBtn" style="display:none" onclick="doImport()">Cadastrar todos</button>
+  <button onclick="closeModal()">Fechar</button></div>`;
+  document.getElementById('modalBg').style.display='block';
+}
+function readImportFile(input){const f=input.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{document.getElementById('impText').value=r.result;previewImport()};r.readAsText(f)}
+function parseImport(text){
+  const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);if(!lines.length)return[];
+  const delim=lines[0].includes('\t')?'\t':lines[0].includes(';')?';':',';
+  const split=l=>l.split(delim).map(x=>x.replace(/^"|"$/g,'').trim());
+  let head=split(lines[0]).map(h=>h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,''));
+  const map={company:['empresa','company','cliente','nome','razao social'],contact_name:['contato','contacto','responsavel'],phone:['telefone','telefono','whatsapp','celular','fone'],email:['email','e-mail','correo'],country:['pais','country'],city:['cidade','ciudad','city'],vectron_model:['modelo','model']};
+  const idx={};let start=0;
+  Object.keys(map).forEach(k=>{idx[k]=head.findIndex(h=>map[k].includes(h))});
+  if(idx.company>=0)start=1;else idx={company:0,contact_name:1,phone:2,email:3,country:4,city:5,vectron_model:6};
+  return lines.slice(start).map(l=>{const c=split(l);const o={};Object.keys(idx).forEach(k=>o[k]=idx[k]>=0?(c[idx[k]]||''):'' );return o}).filter(o=>o.company);
+}
+function previewImport(){
+  importRows=parseImport(document.getElementById('impText').value);
+  const existing=new Set(accounts.map(a=>(a.company||'').toLowerCase()));
+  const phones=new Set(accounts.map(a=>(a.phone||'').replace(/\D/g,'')).filter(Boolean));
+  const novos=importRows.filter(r=>!existing.has(r.company.toLowerCase())&&!(r.phone&&phones.has(r.phone.replace(/\D/g,''))));
+  importRows=novos;
+  document.getElementById('impPreview').innerHTML=`<b>${novos.length} clientes novos</b> prontos para cadastrar.`+(novos.length?'<br><small>'+novos.slice(0,8).map(r=>esc(r.company)).join(' · ')+(novos.length>8?' …':'')+'</small>':'');
+  document.getElementById('impBtn').style.display=novos.length?'inline-block':'none';
+}
+async function doImport(){
+  if(!importRows.length)return;
+  const d=new Date();d.setDate(d.getDate()+2);
+  const rows=importRows.map(r=>({company:r.company,contact_name:r.contact_name||null,phone:r.phone||null,email:r.email||null,country:r.country||null,city:r.city||null,vectron_model:r.vectron_model||null,owner_id:me.id,created_by:me.id,stage:'pesquisa',priority:'C',temperature:'frio',lead_source:'importacao_documento',next_action:'Qualificar: aplicação, diâmetro, m³/dia e decisor',next_action_date:d.toISOString().slice(0,10)}));
+  const {error}=await sb.from('accounts').insert(rows);
+  if(error)return toast('Erro: '+error.message);
+  toast(rows.length+' clientes cadastrados de uma vez.');
+  closeModal();loadAll();
+}
+function exportCSV(){
+  const rows=[['Empresa','Contato','Telefone','Email','Pais','Cidade','Etapa','Prioridade','Temperatura','Modelo','Proxima acao','Data']];
+  accounts.filter(inArea).forEach(a=>rows.push([a.company,a.contact_name,a.phone,a.email,a.country,a.city,STAGES[a.stage],a.priority,a.temperature,a.vectron_model,a.next_action,a.next_action_date]));
+  const csv=rows.map(r=>r.map(x=>'"'+String(x??'').replace(/"/g,'""')+'"').join(';')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+csv],{type:'text/csv'}));a.download='crm-vectron.csv';a.click();
+}
+
+/* ---------- FICHA ---------- */
+async function openAccount(id){
+  const a=id?accounts.find(x=>x.id===id):{stage:'pesquisa',priority:'C',temperature:'frio'};
+  let hist=[];
+  if(id){const {data}=await sb.from('activities').select('*').eq('account_id',id).order('created_at',{ascending:false}).limit(50);hist=data||[]}
+  const f=(k,label,type='text')=>`<div><label>${label}</label><input id="f_${k}" type="${type}" value="${esc(a[k]??'')}"></div>`;
+  const sel=(k,label,opts)=>`<div><label>${label}</label><select id="f_${k}">${Object.keys(opts).map(o=>`<option value="${o}" ${a[k]===o?'selected':''}>${opts[o]}</option>`).join('')}</select></div>`;
+  document.getElementById('modalBox').innerHTML=`
+  <h2>${id?esc(a.company):'Nova conta'}</h2>
+  <div class="cols">
+    ${f('company','Empresa *')}${f('contact_name','Contato')}
+    ${f('phone','Telefone / WhatsApp')}${f('email','E-mail','email')}
+    ${f('country','País')}${f('city','Cidade')}
+    ${f('segment','Segmento')}${f('lead_source','Origem')}
+    ${sel('stage','Etapa',STAGES)}
+    ${sel('priority','Prioridade',{A:'A',B:'B',C:'C'})}
+    ${sel('temperature','Temperatura',{quente:'Quente',morno:'Morno',aguardando:'Aguardando',frio:'Frio'})}
+    ${sel('january_plan','Plano janeiro',{'':'—',avancar:'Avançar',nutrir:'Nutrir',validar:'Validar',arquivar:'Arquivar'})}
+    ${f('application','Aplicação')}${f('wood_type','Madeira')}
+    ${f('wood_diameter','Diâmetro')}${f('desired_volume','Volume desejado')}
+    ${f('vectron_model','Modelo Vectron')}${f('decision_maker','Decisor')}
+    ${f('objection','Objeção')}${f('commercial_terms','Preço / condição')}
+    ${f('next_action','Próxima ação')}${f('next_action_date','Data da próxima ação','date')}
+  </div>
+  <label>Nota ${id?'(obrigatória se mudar a etapa)':'(primeiro registro)'}</label>
+  <textarea id="f_note" rows="3" placeholder="O que aconteceu / próximo passo combinado"></textarea>
+  ${id?`<h3 style="margin-top:22px;color:var(--navy)">Histórico</h3>${hist.length?hist.map(h=>`<div class="hist"><small>${new Date(h.created_at).toLocaleString('pt-BR')} · ${esc(h.kind||'nota')}</small><br>${esc(h.body||'')}</div>`).join(''):'<div class="empty">Sem registros ainda.</div>'}`:''}
+  <div class="actions">
+    <button class="btn-ghost" onclick="closeModal()">Cancelar</button>
+    <button class="btn-gold" onclick="saveAccount('${id||''}')">Salvar</button>
+  </div>`;
+  document.getElementById('modalBg').style.display='block';
+}
+function closeModal(){document.getElementById('modalBg').style.display='none'}
+async function saveAccount(id){
+  const keys=['company','contact_name','phone','email','country','city','segment','lead_source','stage','priority','temperature','january_plan','application','wood_type','wood_diameter','desired_volume','vectron_model','decision_maker','objection','commercial_terms','next_action','next_action_date'];
+  const obj={};keys.forEach(k=>{const v=document.getElementById('f_'+k).value.trim();obj[k]=v||null});
+  if(!obj.company)return toast('Empresa é obrigatória.');
+  const note=document.getElementById('f_note').value.trim();
+  const old=id?accounts.find(x=>x.id===id):null;
+  if(old&&old.stage!==obj.stage&&!note)return toast('Mudar de etapa exige nota. Escreva o que aconteceu.');
+  let accId=id,error;
+  if(id){({error}=await sb.from('accounts').update(obj).eq('id',id))}
+  else{obj.owner_id=me.id;obj.created_by=me.id;const r=await sb.from('accounts').insert(obj).select().single();error=r.error;if(r.data)accId=r.data.id}
+  if(error)return toast('Erro: '+error.message);
+  if(note&&accId)await sb.from('activities').insert({account_id:accId,kind:old&&old.stage!==obj.stage?'mudanca_etapa':'nota',body:note,author_id:me.id});
+  closeModal();toast('Conta salva no sistema.');loadAll();
+}
+
+/* ---------- TAREFAS / REPS / EQUIPE ---------- */
+function renderTarefas(){
   const open=tasks.filter(t=>['aberta','em_andamento'].includes(t.status));
   document.getElementById('view-tarefas').innerHTML=`<div class="card">
     <div class="toolbar"><button class="btn-gold" onclick="openTask()">+ Nova tarefa</button></div>

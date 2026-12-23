@@ -127,7 +127,10 @@ tr.clickable:hover{background:#f5f7fc;cursor:pointer}
       <button onclick="doLogout()">Sair</button></div>
   </aside>
   <main>
-    <div class="topbar"><h1 id="viewTitle">Painel de decisão</h1><div class="clock" id="clock"></div></div>
+    <div class="topbar"><h1 id="viewTitle">Painel de decisão</h1>
+      <div style="position:relative;flex:1;max-width:420px"><input id="globalQ" placeholder="🔎 Buscar cliente, telefone ou país…" style="width:100%;padding:11px 14px;border:1px solid var(--line);border-radius:10px;font-size:15px" oninput="globalSearch(this.value)">
+      <div id="globalRes" style="position:absolute;top:48px;left:0;right:0;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.18);z-index:50;display:none;max-height:320px;overflow:auto"></div></div>
+      <div class="clock" id="clock"></div></div>
     <section id="view-painel"></section>
     <section id="view-contas" style="display:none"></section>
     <section id="view-tarefas" style="display:none"></section>
@@ -319,6 +322,20 @@ function topBars(obj,n){
   return entries.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><div class="bar"><i style="width:${Math.round(v/max*100)}%"></i></div><b>${v}</b></div>`).join('')||'<div class="empty">Sem dados.</div>';
 }
 
+
+function globalSearch(q){
+  const box=document.getElementById('globalRes');q=(q||'').trim().toLowerCase();
+  if(q.length<2){box.style.display='none';return}
+  const hits=accounts.filter(a=>(a.company+' '+(a.contact_name||'')+' '+(a.phone||'')+' '+(a.country||'')).toLowerCase().includes(q)).slice(0,8);
+  box.innerHTML=hits.length?hits.map(a=>`<div style="padding:11px 14px;cursor:pointer;border-bottom:1px solid var(--line)" onclick="document.getElementById('globalRes').style.display='none';openAccount('${a.id}')"><b>${esc(a.company)}</b><br><span style="color:var(--muted);font-size:13px">${esc(a.country||'')} · ${esc(a.phone||'sem telefone')} · ${STAGES[a.stage]||''}</span></div>`).join(''):'<div style="padding:11px 14px;color:var(--muted)">Nenhum cliente encontrado.</div>';
+  box.style.display='block';
+}
+function waBtn(phone){
+  if(!phone)return '';
+  const n=phone.replace(/[^0-9]/g,'');if(n.length<8)return '';
+  return `<a class="btn-green" style="display:inline-block;text-decoration:none;font-size:15px;padding:12px 20px;border-radius:10px" target="_blank" href="https://wa.me/${n}">💬 WhatsApp</a>`;
+}
+
 function renderPainel(){
   const active=accounts.filter(a=>!a.is_archived&&!['fechado','perdido'].includes(a.stage));
   const openTasks=tasks.filter(t=>['aberta','em_andamento'].includes(t.status));
@@ -332,6 +349,14 @@ function renderPainel(){
     const own=profiles.find(p=>p.id===a.owner_id);const on=own?own.full_name.split(' ')[0]:'Sem dono';byOwner[on]=(byOwner[on]||0)+1;
     if(a.model_interest)byModel[a.model_interest]=(byModel[a.model_interest]||0)+1;});
   const hot=byTemp.quente||0,conv=accounts.length?Math.round(hot/accounts.length*100):0;
+
+  const staleHot=accounts.filter(a=>a.temperature==='quente'&&!a.is_archived&&a.last_interaction&&a.last_interaction<new Date(Date.now()-5*864e5).toISOString().slice(0,10));
+  const doneToday=tasks.filter(t=>t.status==='concluida').length;
+  const goalHtml=`<div class="card" style="border-left:6px solid var(--gold)"><h3>🎯 Seu dia: siga as tarefas nesta ordem</h3>
+    <p style="margin:6px 0;color:var(--muted)">1) Abra <b>Tarefas</b> · 2) Faça a tarefa nº 1 · 3) Clique em <b>✓ Concluir</b> · 4) Passe para a próxima. Sem pular, sem se perder.</p>
+    <div class="bar" style="height:14px"><i style="width:${Math.min(100,Math.round(doneToday/10*100))}%"></i></div>
+    <p style="margin:8px 0 0"><b>${doneToday}</b> tarefa(s) concluída(s) · meta do dia: <b>10 ações</b>${staleHot.length?` · <span style="color:var(--red)"><b>⚠ ${staleHot.length} cliente(s) quente(s) sem contato há mais de 5 dias:</b> ${staleHot.slice(0,5).map(a=>esc(a.company)).join(', ')}</span>`:''}</p></div>`;
+
   const chartsHtml=`<div class="grid2">
     <div class="card"><h3>Temperatura da base</h3>${donut(byTemp,{quente:'Quente',morno:'Morno',aguardando:'Aguardando',frio:'Frio'},{quente:'#c0392b',morno:'#e67e22',aguardando:'#7f8c8d',frio:'#2471a3'})}
       <p style="margin:12px 0 0;color:var(--muted)">Conversão quente: <b>${conv}%</b> da base está quente e esperando atendimento.</p></div>
@@ -343,6 +368,7 @@ function renderPainel(){
   </div>`;
 
   document.getElementById('view-painel').innerHTML=`
+  ${goalHtml}
   <div class="kpis">
     <div class="kpi"><b>${accounts.length}</b><span>Contas no sistema</span></div>
     <div class="kpi"><b>${active.length}</b><span>Ativas</span></div>
@@ -555,7 +581,7 @@ function renderTarefas(){
           <div style="margin-top:6px;font-size:13px;color:var(--muted)">Depois de fazer, registre o resultado na ficha do cliente e clique em Concluir.</div>
         </div>
         <div style="display:flex;flex-direction:column;gap:8px;justify-content:center">
-          ${a?`<button class="btn-ghost" style="font-size:15px;padding:12px 20px" onclick="openAccount('${a.id}')">📂 Abrir carteira do cliente</button>`:''}
+          ${a?`<button class="btn-ghost" style="font-size:15px;padding:12px 20px" onclick="openAccount('${a.id}')">📂 Abrir carteira do cliente</button> ${waBtn(a.phone)}`:''}
           <button class="btn-gold" style="font-size:16px;padding:14px 26px" onclick="completeTask('${t.id}')">✓ Concluir</button>
         </div>
       </div>

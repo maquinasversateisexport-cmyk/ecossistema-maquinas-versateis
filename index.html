@@ -305,6 +305,20 @@ function bars(obj,labels){
   const max=Math.max(1,...Object.values(obj));
   return Object.keys(labels).map(k=>`<div class="bar-row"><span>${labels[k]}</span><div class="bar"><i style="width:${Math.round((obj[k]||0)/max*100)}%"></i></div><b>${obj[k]||0}</b></div>`).join('');
 }
+
+function donut(obj,labels,colors){
+  const total=Math.max(1,Object.values(obj).reduce((a,b)=>a+b,0));let acc=0;
+  const seg=Object.keys(labels).map(k=>{const v=obj[k]||0;const a0=acc/total*360;acc+=v;const a1=acc/total*360;
+    const r=52,c=2*Math.PI*r;return `<circle r="${r}" cx="70" cy="70" fill="none" stroke="${colors[k]}" stroke-width="22" stroke-dasharray="${(a1-a0)/360*c} ${c}" transform="rotate(${a0-90} 70 70)"/>`}).join('');
+  const leg=Object.keys(labels).map(k=>`<div class="bar-row"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${colors[k]};margin-right:6px"></i>${labels[k]}</span><b>${obj[k]||0} (${Math.round((obj[k]||0)/total*100)}%)</b></div>`).join('');
+  return `<div style="display:flex;gap:18px;align-items:center;flex-wrap:wrap"><svg width="140" height="140" viewBox="0 0 140 140">${seg}<text x="70" y="76" text-anchor="middle" font-size="22" font-weight="700" fill="var(--navy)">${total}</text></svg><div style="flex:1;min-width:160px">${leg}</div></div>`;
+}
+function topBars(obj,n){
+  const entries=Object.entries(obj).sort((a,b)=>b[1]-a[1]).slice(0,n||8);
+  const max=Math.max(1,...entries.map(e=>e[1]));
+  return entries.map(([k,v])=>`<div class="bar-row"><span>${esc(k)}</span><div class="bar"><i style="width:${Math.round(v/max*100)}%"></i></div><b>${v}</b></div>`).join('')||'<div class="empty">Sem dados.</div>';
+}
+
 function renderPainel(){
   const active=accounts.filter(a=>!a.is_archived&&!['fechado','perdido'].includes(a.stage));
   const openTasks=tasks.filter(t=>['aberta','em_andamento'].includes(t.status));
@@ -312,6 +326,22 @@ function renderPainel(){
   const overdue=openTasks.filter(t=>t.due_date&&t.due_date<today);
   const byStage={},byJan={avancar:0,nutrir:0,validar:0,arquivar:0},byTemp={quente:0,morno:0,aguardando:0,frio:0};
   accounts.forEach(a=>{byStage[a.stage]=(byStage[a.stage]||0)+1;if(a.january_plan)byJan[a.january_plan]++;if(byTemp[a.temperature]!==undefined)byTemp[a.temperature]++});
+
+  const byCountry={},byOwner={},byModel={};
+  accounts.forEach(a=>{if(a.country)byCountry[a.country]=(byCountry[a.country]||0)+1;
+    const own=profiles.find(p=>p.id===a.owner_id);const on=own?own.full_name.split(' ')[0]:'Sem dono';byOwner[on]=(byOwner[on]||0)+1;
+    if(a.model_interest)byModel[a.model_interest]=(byModel[a.model_interest]||0)+1;});
+  const hot=byTemp.quente||0,conv=accounts.length?Math.round(hot/accounts.length*100):0;
+  const chartsHtml=`<div class="grid2">
+    <div class="card"><h3>Temperatura da base</h3>${donut(byTemp,{quente:'Quente',morno:'Morno',aguardando:'Aguardando',frio:'Frio'},{quente:'#c0392b',morno:'#e67e22',aguardando:'#7f8c8d',frio:'#2471a3'})}
+      <p style="margin:12px 0 0;color:var(--muted)">Conversão quente: <b>${conv}%</b> da base está quente e esperando atendimento.</p></div>
+    <div class="card"><h3>Contas por país</h3>${topBars(byCountry,8)}</div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>Carteira por vendedor</h3>${topBars(byOwner,8)}</div>
+    <div class="card"><h3>Interesse por modelo</h3>${topBars(byModel,8)}</div>
+  </div>`;
+
   document.getElementById('view-painel').innerHTML=`
   <div class="kpis">
     <div class="kpi"><b>${accounts.length}</b><span>Contas no sistema</span></div>
@@ -329,6 +359,7 @@ function renderPainel(){
     <div class="card"><h3>Preparar janeiro</h3>${bars(byJan,{avancar:'Avançar',nutrir:'Nutrir',validar:'Validar',arquivar:'Arquivar'})}
       <h3 style="margin-top:20px">Temperatura</h3>${bars(byTemp,{quente:'Quente',morno:'Morno',aguardando:'Aguardando',frio:'Frio'})}</div>
   </div>
+  ${chartsHtml}
   <div class="card"><h3>Fila de hoje — tarefas abertas</h3>${taskTable(openTasks.slice(0,10))}</div>`;
 }
 function taskTable(list){

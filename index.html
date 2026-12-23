@@ -121,7 +121,7 @@ tr.clickable:hover{background:#f5f7fc;cursor:pointer}
       <button data-view="tarefas" onclick="showView('tarefas')">✓ <span>Tarefas</span></button>
       <button data-view="reps" onclick="showView('reps')">◎ <span>Representantes</span></button>
       <button data-view="equipe" onclick="showView('equipe')">♟ <span>Equipe e vendedores</span></button>
-      <button data-view="rh" onclick="showView('rh')">♥ <span>RH — Pessoas</span></button>
+      <button data-view="rh" onclick="showView('rh')">▣ <span>RH — Pessoas</span></button>
       <button id="meuCrmBtn" style="display:none" onclick="alternarMeuCrm()">★ <span>Meu CRM (vendedor)</span></button>
     </nav>
     <div class="user"><b id="userName">—</b><span id="userRole">—</span>
@@ -815,7 +815,7 @@ function renderRH(){
     <div class="kpi"><b>${profiles.filter(p=>p.role==='vendedor').length}</b><span>Vendedores</span></div>
     <div class="kpi"><b>${reps.length}</b><span>Representantes</span></div>
   </div>
-  <div class="card"><h3>♥ RH — Pessoas da Máquinas Versáteis</h3>
+  <div class="card"><h3>RH — Pessoas da Máquinas Versáteis</h3>
   <p style="color:var(--muted);margin:0 0 14px">Quem entra, quem aprova, quem treina e como cada pessoa está trabalhando a carteira. Vendedor novo cria o login pelo link, entra pendente ligado ao Supervisor e só acessa após aprovação de Admin, Gerente ou Supervisor.</p>
   ${profiles.map(card).join('')||'<div class="empty">Nenhum colaborador cadastrado.</div>'}</div>
   <div class="card"><h3>Treinamento e rotina</h3>

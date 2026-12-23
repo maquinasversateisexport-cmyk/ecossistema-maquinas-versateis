@@ -607,7 +607,7 @@ async function recordOutcome(id,result){
   toast(labels[result]+' registrado. Próximo passo em '+fmtDate(nextDate)+'.');
   loadAll();
 }
-let importRows=[];
+importRows=[];
 function openImport(){
   document.getElementById('modalBox').innerHTML=`<h2>Importar clientes por documento</h2>
   <p style="color:var(--muted);font-size:13px">Suba uma planilha salva como <b>CSV</b> ou um arquivo de texto, ou cole a lista abaixo. Colunas reconhecidas: Empresa, Contato, Telefone, Email, País, Cidade, Modelo. Separador ; , ou tabulação. Duplicados pelo nome ou telefone são pulados.</p>
@@ -707,12 +707,6 @@ async function saveAccount(id){
 }
 
 /* ---------- TAREFAS / REPS / EQUIPE ---------- */
-function renderTarefas(){
-  const open=tasks.filter(t=>['aberta','em_andamento'].includes(t.status));
-  document.getElementById('view-tarefas').innerHTML=`<div class="card">
-    <div class="toolbar"><button class="btn-gold" onclick="openTask()">+ Nova tarefa</button></div>
-    ${taskTable(open)}</div>`;
-}
 function openTask(){
   document.getElementById('modalBox').innerHTML=`<h2>Nova tarefa</h2>
   <label>Título *</label><input id="t_title" placeholder="Ex.: Ligar para confirmar decisão">

@@ -121,6 +121,7 @@ tr.clickable:hover{background:#f5f7fc;cursor:pointer}
       <button data-view="tarefas" onclick="showView('tarefas')">✓ <span>Tarefas</span></button>
       <button data-view="reps" onclick="showView('reps')">◎ <span>Representantes</span></button>
       <button data-view="equipe" onclick="showView('equipe')">♟ <span>Equipe e vendedores</span></button>
+      <button data-view="rh" onclick="showView('rh')">♥ <span>RH — Pessoas</span></button>
       <button id="meuCrmBtn" style="display:none" onclick="alternarMeuCrm()">★ <span>Meu CRM (vendedor)</span></button>
     </nav>
     <div class="user"><b id="userName">—</b><span id="userRole">—</span>
@@ -136,6 +137,7 @@ tr.clickable:hover{background:#f5f7fc;cursor:pointer}
     <section id="view-tarefas" style="display:none"></section>
     <section id="view-reps" style="display:none"></section>
     <section id="view-equipe" style="display:none"></section>
+    <section id="view-rh" style="display:none"></section>
   </main>
  </div>
 </div>
@@ -221,7 +223,7 @@ async function initApp(){
 function aplicarModo(){
   if(modoVendedor){accounts=allAccounts.filter(a=>a.owner_id===myProfile.id);tasks=allTasks.filter(t=>t.owner_id===myProfile.id);}
   else{accounts=allAccounts;tasks=allTasks;}
-  renderPainel();renderContas();renderTarefas();renderReps();renderEquipe();mostrarTarefasHoje();
+  renderPainel();renderContas();renderTarefas();renderReps();renderEquipe();renderRH();mostrarTarefasHoje();
 }
 function alternarMeuCrm(){
   modoVendedor=!modoVendedor;
@@ -286,9 +288,9 @@ function abrirTarefasHoje(){
   document.getElementById('modalBg').style.display='block';
 }
 function showView(v){
-  ['painel','contas','tarefas','reps','equipe'].forEach(x=>document.getElementById('view-'+x).style.display=x===v?'block':'none');
+  ['painel','contas','tarefas','reps','equipe','rh'].forEach(x=>document.getElementById('view-'+x).style.display=x===v?'block':'none');
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===v));
-  document.getElementById('viewTitle').textContent={painel:'Painel de decisão',contas:'Contas',tarefas:'Tarefas e próximas ações',reps:'Representantes',equipe:'Equipe e papéis'}[v];
+  document.getElementById('viewTitle').textContent={painel:'Painel de decisão',contas:'Contas',tarefas:'Tarefas e próximas ações',reps:'Representantes',equipe:'Equipe e papéis',rh:'RH — Pessoas e treinamento'}[v];
 }
 
 /* ---------- ÁREAS ---------- */
@@ -790,6 +792,37 @@ function renderReps(){
   <td><span class="tag green">${esc(r.status)}</span></td></tr>`).join('')}</table>`
   :'<div class="empty">Nenhum representante cadastrado ainda.</div>'}</div>`;
 }
+
+function renderRH(){
+  const el=document.getElementById('view-rh');if(!el)return;
+  const ativos=profiles.filter(p=>p.active),pendentes=profiles.filter(p=>!p.active);
+  const roleName={admin:'Administrador',gerente:'Gerente',supervisor:'Supervisor',vendedor:'Vendedor',representante:'Representante'};
+  const card=p=>{
+    const mgr=profiles.find(x=>x.id===p.manager_id);
+    const minhas=accounts.filter(a=>a.owner_id===p.id);
+    const quentes=minhas.filter(a=>a.temperature==='quente').length;
+    const abertas=tasks.filter(t=>t.owner_id===p.id&&['aberta','em_andamento'].includes(t.status)).length;
+    const feitas=tasks.filter(t=>t.owner_id===p.id&&t.status==='concluida').length;
+    return `<div class="act-card"><h4>${esc(p.full_name||p.email)}</h4>
+    <div class="meta">${roleName[p.role]||p.role} · ${esc(p.email)}${mgr?' · gestor: '+esc(mgr.full_name):''}<br>
+    Carteira: <b>${minhas.length}</b> contas · <b>${quentes}</b> quentes · Tarefas: <b>${abertas}</b> abertas / <b>${feitas}</b> concluídas</div>
+    <span class="tag ${p.active?'':'hot'}">${p.active?'Ativo':'Pendente de aprovação'}</span></div>`;
+  };
+  el.innerHTML=`
+  <div class="kpis">
+    <div class="kpi"><b>${ativos.length}</b><span>Colaboradores ativos</span></div>
+    <div class="kpi"><b>${pendentes.length}</b><span>Pendentes de aprovação</span></div>
+    <div class="kpi"><b>${profiles.filter(p=>p.role==='vendedor').length}</b><span>Vendedores</span></div>
+    <div class="kpi"><b>${reps.length}</b><span>Representantes</span></div>
+  </div>
+  <div class="card"><h3>♥ RH — Pessoas da Máquinas Versáteis</h3>
+  <p style="color:var(--muted);margin:0 0 14px">Quem entra, quem aprova, quem treina e como cada pessoa está trabalhando a carteira. Vendedor novo cria o login pelo link, entra pendente ligado ao Supervisor e só acessa após aprovação de Admin, Gerente ou Supervisor.</p>
+  ${profiles.map(card).join('')||'<div class="empty">Nenhum colaborador cadastrado.</div>'}</div>
+  <div class="card"><h3>Treinamento e rotina</h3>
+  <p style="color:var(--muted)">Rotina diária: 08:00 AGIR AGORA · 08:30–10:30 contatos · registrar tudo · 11:00 follow-ups · 14:00–16:00 novos contatos · 16:00 qualificar 5 leads · 17:00 fechar o dia e resumir ao Supervisor.<br>
+  Metas: <b>10 ações/dia</b>, <b>5 qualificações</b>, <b>100% registrado</b> e <b>zero conta sem próxima ação e data</b>.</p></div>`;
+}
+
 function renderEquipe(){
   const roles={admin:'Admin',gerente:'Gerente Administrativo',supervisor:'Supervisor',vendedor:'Vendedores',representante:'Representantes (login)'};
   const openTasks=tasks.filter(t=>['aberta','em_andamento'].includes(t.status));

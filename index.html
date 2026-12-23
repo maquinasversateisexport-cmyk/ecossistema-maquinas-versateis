@@ -235,12 +235,13 @@ function alternarMeuCrm(){
   toast(modoVendedor?'Você está no seu CRM de vendedor: só suas contas e tarefas.':'Você voltou à visão Admin: tudo da equipe.');
 }
 async function loadAll(){
-  const [a,t,r,p]=await Promise.all([
+  const [a,t,r,p,rh]=await Promise.all([
     sb.from('accounts').select('*').order('updated_at',{ascending:false}).limit(2000),
     sb.from('tasks').select('*').order('due_date',{ascending:true}).limit(2000),
     sb.from('representatives').select('*').order('name'),
-    sb.from('profiles').select('*').order('full_name')]);
-  allAccounts=a.data||[];allTasks=t.data||[];reps=r.data||[];profiles=p.data||[];
+    sb.from('profiles').select('*').order('full_name'),
+    sb.from('rh_records').select('*').order('due_date',{ascending:true}).limit(1000)]);
+  allAccounts=a.data||[];allTasks=t.data||[];reps=r.data||[];profiles=p.data||[];window.rhRecords=rh.data||[];
   if(['admin','supervisor','gerente'].includes(myProfile.role))document.getElementById('meuCrmBtn').style.display='block';
   aplicarModo();
   if(myProfile.role==='gerente'){
@@ -262,7 +263,27 @@ function mostrarTarefasHoje(){
   if(!el){
     el=document.createElement('div');el.id='tarefasHojeFab';
     el.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:28px;z-index:9999;background:#ffffff;color:#0B1F3A;border:1px solid #E3E8F2;border-left:6px solid #C9A227;border-radius:18px;padding:18px 20px;box-shadow:0 24px 60px rgba(11,31,58,.28);display:flex;align-items:center;gap:16px;max-width:min(92vw,600px);font-family:inherit';
-    el.innerHTML=`<div style="width:52px;height:52px;flex:0 0 52px;border-radius:50%;background:#FBF3D9;display:flex;align-items:center;justify-content:center;font-size:26px">🔔</div>
+  
+  const kinds={admissao:'Admissão',documento:'Documento',ferias:'Férias',treinamento:'Treinamento',avaliacao:'Avaliação',aniversario:'Aniversário',pendencia:'Pendência'};
+  const recs=(window.rhRecords||[]);
+  const recHtml=recs.length?recs.map(r=>{const pr=profiles.find(x=>x.id===r.profile_id);
+    return `<div class="act-card"><h4>${kinds[r.kind]||r.kind} — ${esc(r.title)}</h4>
+    <div class="meta">${pr?esc(pr.full_name):'Equipe'}${r.due_date?' · prazo '+fmtDate(r.due_date):''}${r.detail?'<br>'+esc(r.detail):''}</div>
+    <span class="tag">${esc(r.status||'aberta')}</span>
+    ${r.status!=='concluida'?`<button class="btn-ghost" onclick="closeRh('${r.id}')">Concluir</button>`:''}</div>`}).join('')
+    :'<div class="empty">Nenhum registro de RH ainda. Lance a primeira admissão, férias, documento ou treinamento abaixo.</div>';
+  const formHtml=`<div class="card"><h3>Novo registro de RH</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+      <select id="rhKind">${Object.keys(kinds).map(k=>`<option value="${k}">${kinds[k]}</option>`).join('')}</select>
+      <select id="rhProfile"><option value="">Equipe toda</option>${profiles.map(pr=>`<option value="${pr.id}">${esc(pr.full_name||pr.email)}</option>`).join('')}</select>
+      <input id="rhTitle" placeholder="Título (ex.: Férias de janeiro)">
+      <input id="rhDate" type="date">
+      <input id="rhDetail" placeholder="Detalhe (ex.: volta dia 16, Fabiano cobre a carteira)">
+    </div>
+    <button class="btn-gold" style="margin-top:12px" onclick="addRh()">Salvar registro</button></div>
+  <div class="card"><h3>Registros de RH — admissões, documentos, férias, treinamento e avaliações</h3>${recHtml}</div>`;
+
+  el.innerHTML=`<div style="width:52px;height:52px;flex:0 0 52px;border-radius:50%;background:#FBF3D9;display:flex;align-items:center;justify-content:center;font-size:26px">🔔</div>
     <div style="flex:1;min-width:0">
       <div style="font-size:22px;font-weight:900;letter-spacing:.2px;line-height:1.15;color:#0B1F3A">${list.length} tarefas pra hoje</div>
       <div style="font-size:14px;color:#66738C;margin-top:3px">Suas ligações estão prontas. Comece pela primeira.</div>
@@ -793,6 +814,23 @@ function renderReps(){
   :'<div class="empty">Nenhum representante cadastrado ainda.</div>'}</div>`;
 }
 
+
+async function addRh(){
+  const title=document.getElementById('rhTitle').value.trim();
+  if(!title)return toast('Escreva o título do registro.');
+  const {error}=await sb.from('rh_records').insert({kind:document.getElementById('rhKind').value,
+    profile_id:document.getElementById('rhProfile').value||null,title,
+    detail:document.getElementById('rhDetail').value||null,
+    due_date:document.getElementById('rhDate').value||null,created_by:myProfile.id});
+  if(error)return toast('Erro: '+error.message);
+  toast('Registro de RH salvo.');loadAll();
+}
+async function closeRh(id){
+  const {error}=await sb.from('rh_records').update({status:'concluida'}).eq('id',id);
+  if(error)return toast('Erro: '+error.message);
+  toast('Registro concluído.');loadAll();
+}
+
 function renderRH(){
   const el=document.getElementById('view-rh');if(!el)return;
   const ativos=profiles.filter(p=>p.active),pendentes=profiles.filter(p=>!p.active);
@@ -818,6 +856,7 @@ function renderRH(){
   <div class="card"><h3>RH — Pessoas da Máquinas Versáteis</h3>
   <p style="color:var(--muted);margin:0 0 14px">Quem entra, quem aprova, quem treina e como cada pessoa está trabalhando a carteira. Vendedor novo cria o login pelo link, entra pendente ligado ao Supervisor e só acessa após aprovação de Admin, Gerente ou Supervisor.</p>
   ${profiles.map(card).join('')||'<div class="empty">Nenhum colaborador cadastrado.</div>'}</div>
+  ${formHtml}
   <div class="card"><h3>Treinamento e rotina</h3>
   <p style="color:var(--muted)">Rotina diária: 08:00 AGIR AGORA · 08:30–10:30 contatos · registrar tudo · 11:00 follow-ups · 14:00–16:00 novos contatos · 16:00 qualificar 5 leads · 17:00 fechar o dia e resumir ao Supervisor.<br>
   Metas: <b>10 ações/dia</b>, <b>5 qualificações</b>, <b>100% registrado</b> e <b>zero conta sem próxima ação e data</b>.</p></div>`;
